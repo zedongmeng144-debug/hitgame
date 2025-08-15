@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>スマホ射的ゲーム</title>
+<style>
+  body { margin:0; overflow:hidden; background:#222; touch-action:none; }
+  canvas { display:block; margin:0 auto; background:#333; }
+  #scoreboard {
+    position:fixed; top:10px; left:10px; color:#fff; font-size:20px; font-family:sans-serif;
+  }
+</style>
+</head>
+<body>
+<div id="scoreboard">スコア: 0 | コンボ: 0</div>
+<canvas id="gameCanvas"></canvas>
+<script>
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
+
+let score = 0;
+let combo = 0;
+let bullets = [];
+let targets = [];
+let items = [];
+let player = { x: canvas.width / 2, y: canvas.height - 60, width: 50, height: 50 };
+let fireRate = 400;
+let bulletSpeed = 8;
+let lastFireTime = 0;
+let doubleScore = false;
+let stage = 1;
+let targetSpeed = 2;
+let touchX = null;
+
+// 画像
+const imgPlayer = new Image();
+imgPlayer.src = "https://i.imgur.com/8Km9tLL.png"; // 銃の画像などに差し替え可
+const imgTarget = new Image();
+imgTarget.src = "https://i.imgur.com/y1jv7MZ.png"; // 的画像
+const imgBomb = new Image();
+imgBomb.src = "https://i.imgur.com/2pG9eUy.png"; // 爆弾
+const imgItem = new Image();
+imgItem.src = "https://i.imgur.com/vKQhPVZ.png"; // アイテム画像
+
+function spawnTarget() {
+  const isBomb = Math.random() < 0.15; 
+  targets.push({
+    x: Math.random() * (canvas.width - 50),
+    y: -50,
+    width: 50,
+    height: 50,
+    speed: targetSpeed,
+    bomb: isBomb
+  });
+}
+
+function spawnItem(x, y) {
+  const types = ["speed", "rapid", "double"];
+  const type = types[Math.floor(Math.random() * types.length)];
+  items.push({ x, y, width: 30, height: 30, type, speed: 3 });
+}
+
+function shoot() {
+  const now = Date.now();
+  if (now - lastFireTime > fireRate) {
+    bullets.push({ x: player.x + player.width / 2 - 5, y: player.y, width: 10, height: 20 });
+    lastFireTime = now;
+  }
+}
+
+function update() {
+  // 弾移動
+  bullets.forEach(b => b.y -= bulletSpeed);
+  bullets = bullets.filter(b => b.y > -20);
+
+  // 的移動
+  targets.forEach(t => t.y += t.speed);
+  targets = targets.filter(t => t.y < canvas.height + 50);
+
+  // アイテム移動
+  items.forEach(i => i.y += i.speed);
+  items = items.filter(i => i.y < canvas.height + 30);
+
+  // 弾と的の当たり判定
+  bullets.forEach((b, bi) => {
+    targets.forEach((t, ti) => {
+      if (b.x < t.x + t.width && b.x + b.width > t.x && b.y < t.y + t.height && b.y + b.height > t.y) {
+        if (t.bomb) {
+          score -= 50;
+          combo = 0;
+        } else {
+          score += doubleScore ? 20 : 10;
+          combo++;
+          if (Math.random() < 0.2) spawnItem(t.x, t.y);
+        }
+        bullets.splice(bi, 1);
+        targets.splice(ti, 1);
+      }
+    });
+  });
+
+  // プレイヤーとアイテムの当たり判定
+  items.forEach((i, ii) => {
+    if (i.x < player.x + player.width && i.x + i.width > player.x && i.y < player.y + player.height && i.y + i.height > player.y) {
+      if (i.type === "rapid") fireRate = 150;
+      if (i.type === "speed") bulletSpeed = 15;
+      if (i.type === "double") doubleScore = true;
+      setTimeout(() => { fireRate = 400; bulletSpeed = 8; doubleScore = false; }, 5000);
+      items.splice(ii, 1);
+    }
+  });
+
+  // ステージ進行
+  if (score >= stage * 200) {
+    stage++;
+    targetSpeed += 0.5;
+    document.body.style.background = `hsl(${Math.random()*360}, 50%, 20%)`;
+  }
+
+  document.getElementById("scoreboard").innerText = `スコア: ${score} | コンボ: ${combo}`;
+}
+
+function draw() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(imgPlayer, player.x, player.y, player.width, player.height);
+  bullets.forEach(b => {
+    ctx.fillStyle = "yellow";
+    ctx.fillRect(b.x, b.y, b.width, b.height);
+  });
+  targets.forEach(t => ctx.drawImage(t.bomb ? imgBomb : imgTarget, t.x, t.y, t.width, t.height));
+  items.forEach(i => ctx.drawImage(imgItem, i.x, i.y, i.width, i.height));
+}
+
+function loop() {
+  update();
+  draw();
+  requestAnimationFrame(loop);
+}
+
+// スマホ操作
+canvas.addEventListener("touchstart", e => {
+  touchX = e.touches[0].clientX;
+  shoot();
+});
+canvas.addEventListener("touchmove", e => {
+  const x = e.touches[0].clientX;
+  player.x = x - player.width / 2;
+});
+canvas.addEventListener("touchend", () => touchX = null);
+
+// 的生成
+setInterval(spawnTarget, 1000);
+loop();
+</script>
+</body>
+</html>
